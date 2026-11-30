@@ -181,6 +181,40 @@ class behat_format_designer extends behat_base {
     }
 
     /**
+     * Checks that the open drawers and the drawer toggle buttons are beside an element, e.g. the course content.
+     *
+     * They are fixed on the screen, so only their horizontal position counts: what scrolls below them is covered.
+     *
+     * @Then /^the "(?P<selector>(?:[^"]|\\")*)" css element should be clear of the drawers$/
+     * @param string $selector CSS selector of the element.
+     */
+    public function css_element_should_be_clear_of_the_drawers(string $selector): void {
+        $this->find('css', $selector);
+        $overlaps = $this->evaluate_script('return (() => {
+            const visible = e => e.getClientRects().length && getComputedStyle(e).visibility !== "hidden";
+            const element = Array.from(document.querySelectorAll(' . json_encode($selector) . ')).find(visible);
+            const box = element.getBoundingClientRect();
+            return Array.from(document.querySelectorAll(".drawer.show, .drawer-toggles .drawer-toggler .btn"))
+                .filter(visible)
+                .filter(other => {
+                    const rect = other.getBoundingClientRect();
+                    return rect.width > 0 && rect.height > 0 &&
+                        Math.min(box.right, rect.right) - Math.max(box.left, rect.left) > 0.5;
+                })
+                .map(other => {
+                    const rect = other.getBoundingClientRect();
+                    const toggle = other.closest(".drawer-toggler");
+                    const name = other.id || (toggle ? toggle.className : other.className);
+                    return name + " (" + Math.round(rect.left) + "-" + Math.round(rect.right) + ")";
+                });
+        })();');
+        if ($overlaps) {
+            $message = '"' . $selector . '" is below: ' . implode('; ', $overlaps);
+            throw new ExpectationException($message, $this->getSession());
+        }
+    }
+
+    /**
      * I set the completion.
      *
      * @Given /^I set the designer manual completion$/

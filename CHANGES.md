@@ -13,6 +13,8 @@
 - With one section per page, the section cards of a row have the same height. (R3)
 - In edit mode, the menus of an activity open above the next activities. (R3)
 - In the list layout, the last activity of a section has the width of the others. (R3)
+- On Moodle 5.3, the course index, the block drawer and their buttons stay beside the full width course content
+  instead of covering it; deprecated Bootstrap classes are replaced. (R3)
 - The progress of a user is cached in the user's session instead of the application cache, so it isn't kept after the
   session ends. (R3)
 - New course header type "Basic layout" for Designer Pro, so courses keep the look of Designer Basic when Designer Pro

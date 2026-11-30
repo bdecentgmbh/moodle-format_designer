@@ -39,6 +39,38 @@
     }
 }
 
+/* Moodle 5.3 anchors the drawers and their toggles beside the content of limited width pages (830px), or at the
+   screen edge when there is no room for that. Designer's pages use the full width (above), so the drawers and toggles
+   would cover the content: they keep to the screen edge, with the gaps of 5.3 (DES-1014). The body class is only added
+   from Moodle 5.3 on. Core positions them with several selectors per drawer state (theme/boost/scss/moodle/drawer.scss
+   and layout.scss), so the edge positions override them all. The widths are core's $drawer-left-width,
+   $drawer-right-width, $icon-medium-width and $drawer-toggler-margin. */
+/* stylelint-disable declaration-no-important */
+@media (min-width: 992px) {
+    body.format-designer-edge-drawers:is(.limitedwidth, .pagelayout-standard) .drawer.drawer-left {
+        inset-inline-end: calc(100% - 285px - var(--mds-spacing-lg, 1.25rem)) !important;
+    }
+    body.format-designer-edge-drawers:is(.limitedwidth, .pagelayout-standard) .drawer.drawer-right {
+        inset-inline-start: calc(100% - 315px - var(--mds-spacing-lg, 1.25rem)) !important;
+    }
+    body.format-designer-edge-drawers:is(.limitedwidth, .pagelayout-standard) .drawer-toggles .drawer-left-toggle {
+        inset-inline-end: calc(100% - 40px - var(--mds-spacing-lg, 1.25rem) - 16px) !important;
+    }
+    body.format-designer-edge-drawers:is(.limitedwidth, .pagelayout-standard) .drawer-toggles .drawer-right-toggle {
+        inset-inline-start: calc(100% - 40px - var(--mds-spacing-lg, 1.25rem) - 16px) !important;
+    }
+}
+/* stylelint-enable declaration-no-important */
+
+/* Bootstrap's .media and .media-body are deprecated from Moodle 5.0 on (DES-1014). */
+.designer-media {
+    display: flex;
+    align-items: flex-start;
+}
+.designer-media-body {
+    flex: 1;
+}
+
 .format-designer.path-mod .header-maxwidth,
 .format-designer.path-admin .header-maxwidth {
     padding: 0 3rem;
@@ -1097,14 +1129,14 @@ span.section-collapse-icon:before {
 .format-designer.editing .designer .section.img-text .activity .activityinstance .inplaceeditable
 .activity-instance .activitytitle,
 .format-designer.editing .designer .section.img-text .activity .activityinstance .inplaceeditable
-.activity-instance .activitytitle .media-body .activityname .aalink .instancename {
+.activity-instance .activitytitle .designer-media-body .activityname .aalink .instancename {
     width: 100%;
     display: flex;
 }
 .format-designer.editing .designer .section.img-text.circles-layout .activity .activityinstance .inplaceeditable
 .activity-instance .activitytitle,
 .format-designer.editing .designer .section.img-text.circles-layout .activity .activityinstance .inplaceeditable
-.activity-instance .activitytitle .media-body .activityname .aalink .instancename {
+.activity-instance .activitytitle .designer-media-body .activityname .aalink .instancename {
     display: block;
 }
 .format-designer .designer .section.img-text.card-layout .activity .activityinstance .inplaceeditable {
