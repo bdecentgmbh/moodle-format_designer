@@ -1423,6 +1423,7 @@ body.format-designer-cards-keep-width .designer .section .content .section.card-
     margin: 0;
     display: flex;
     flex-wrap: wrap;
+    column-gap: 15px;
 }
 .format-designer .designer .section .content .section.link-layout li.activity {
     width: 100%;
@@ -1983,11 +1984,7 @@ body.format-designer.editing .designer .section .content .section.card-layout li
 }
 .format-designer .designer .section .content .section.link-layout li.activity {
     display: inline-block;
-    margin-right: 15px;
     margin-top: 15px;
-}
-.format-designer .designer .section .content .section.link-layout li.activity:last-child {
-    margin-right: 0;
 }
 
 @media (min-width: 1500px) {

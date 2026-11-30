@@ -539,4 +539,23 @@ class behat_format_designer extends behat_base {
             }
         }
     }
+
+    /**
+     * Checks that the visible elements have the same width, e.g. the activities of a section in a list.
+     *
+     * @Then /^the visible "(?P<selector>(?:[^"]|\\")*)" css elements should have the same width$/
+     * @param string $selector CSS selector of the elements.
+     */
+    public function visible_css_elements_should_have_the_same_width(string $selector): void {
+        $this->find('css', $selector);
+        $widths = $this->evaluate_script('return Array.from(document.querySelectorAll(' . json_encode($selector) . '))' .
+            '.filter(e => e.getClientRects().length).map(e => Math.round(e.getBoundingClientRect().width));');
+        if (count($widths) < 2) {
+            throw new ExpectationException('Fewer than two visible elements match ' . $selector, $this->getSession());
+        }
+        if (max($widths) - min($widths) > 1) {
+            $message = sprintf('The elements have the widths %s', implode(', ', $widths));
+            throw new ExpectationException($message, $this->getSession());
+        }
+    }
 }
