@@ -558,9 +558,11 @@ class renderer extends \core_courseformat\output\section_renderer {
      */
     public function due_overdue_activities_count(): array {
         global $USER, $DB;
-        $cache = \format_designer\helper::get_cache_object();
-        $cachekey = "d_o_a_c_c{$this->modinfo->get_course()->id}_u{$USER->id}";
-        if (!$cache->get($cachekey)) {
+        // Due activities of the user, kept in the session (GitHub #76).
+        $courseid = $this->modinfo->get_course()->id;
+        $cachekey = "d_o_a_c_c{$courseid}_u{$USER->id}";
+        $cachedata = \format_designer\local\progresscache::get($courseid, $cachekey);
+        if (!$cachedata) {
             $duecount = $overduecount = 0;
             $modinfo = $this->modinfo;
             $completion = new \completion_info($this->modinfo->get_course());
@@ -580,9 +582,10 @@ class renderer extends \core_courseformat\output\section_renderer {
                     }
                 }
             }
-            $cache->set($cachekey, ['dues' => $duecount, 'overdues' => $overduecount]);
+            $cachedata = ['dues' => $duecount, 'overdues' => $overduecount];
+            \format_designer\local\progresscache::set($courseid, $cachekey, $cachedata);
         }
-        return $cache->get($cachekey);
+        return $cachedata;
     }
 
     /**
@@ -652,13 +655,12 @@ class renderer extends \core_courseformat\output\section_renderer {
      */
     public static function criteria_progress($course, $userid) {
         global $USER, $CFG;
-        $cache = \format_designer\helper::get_cache_object();
-        $cachekey = "c_p_c{$course->id}_u_{$userid}";
-        if ($cache->get($cachekey) === false) {
+        // Course progress of the user, kept in the session (GitHub #76).
+        $courseid = $course->id;
+        $cachekey = "c_p_c{$courseid}_u_{$userid}";
+        $cachedata = \format_designer\local\progresscache::get($courseid, $cachekey);
+        if ($cachedata === false) {
             $completion = new \completion_info($course);
-            if (!$completion->is_enabled()) {
-                $cache->set($cachekey, null);
-            }
 
             $modinfo = get_fast_modinfo($course);
             $context = \context_course::instance($course->id);
@@ -732,10 +734,6 @@ class renderer extends \core_courseformat\output\section_renderer {
                     $isapplycompletioncourses = false;
                     $isapplyallcriteria = false;
                 }
-            }
-
-            if (!$count) {
-                $cache->set($cachekey, null);
             }
 
             // Get the number of modules that have been completed.
@@ -913,11 +911,9 @@ class renderer extends \core_courseformat\output\section_renderer {
                 'uncompletioncriteriahtml' => $uncompletioncriteriahtml,
             ];
 
-            if (!$cache->get($cachekey)) {
-                $cache->set($cachekey, $cachedata);
-            }
+            \format_designer\local\progresscache::set($courseid, $cachekey, $cachedata);
         }
-        return $cache->get($cachekey);
+        return $cachedata;
     }
 
 

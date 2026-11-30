@@ -31,4 +31,10 @@ $definitions = [
         'simpledata' => false,
         'overrideclass' => '\format_designer\cache\loader',
     ],
+    // Progress of the current user: course progress, section completion and due activities (GitHub #76).
+    'userprogress' => [
+        'mode' => cache_store::MODE_SESSION,
+        'simplekeys' => true,
+        'simpledata' => false,
+    ],
 ];

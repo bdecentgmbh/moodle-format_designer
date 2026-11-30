@@ -1,6 +1,6 @@
 # Changes
 
-## 1.8 (2026112700)
+## 1.8 (2026113000)
 
 - Moodle 4.5 to 5.3; sites on 4.4 stay on 1.8 R2. (R3)
 - Hero activities, the course link on activity pages and the tabs of Designer Pro work with the new course menu of
@@ -12,6 +12,9 @@
 - Drag and drop of activities shows where the activity will go. (R3)
 - With one section per page, the section cards of a row have the same height. (R3)
 - In edit mode, the menus of an activity open above the next activities. (R3)
+- In the list layout, the last activity of a section has the width of the others. (R3)
+- The progress of a user is cached in the user's session instead of the application cache, so it isn't kept after the
+  session ends. (R3)
 - New course header type "Basic layout" for Designer Pro, so courses keep the look of Designer Basic when Designer Pro
   is installed. (R3)
 - An outdated Designer Pro (older than 1.7 R5) is switched off with a notice for admins instead of breaking Designer
