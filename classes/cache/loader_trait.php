@@ -64,8 +64,8 @@ trait loader_trait {
      * @return void
      */
     public function delete_user_section_completed_cache($courseid, $sectionid = 0, $userid = 0) {
-        $prefix = "s_c_c_{$courseid}";
-        $this->delete_prefix_cache($prefix);
+        // The values are kept per user in the session; a new revision of the course makes them outdated.
+        \format_designer\local\progresscache::invalidate((int) $courseid);
     }
 
     /**
@@ -75,11 +75,8 @@ trait loader_trait {
      * @return void
      */
     public function delete_due_overdue_activities_count($courseid, $userid = 0) {
-        $prefix = "d_o_a_c_c{$courseid}";
-        if ($userid) {
-            $prefix .= "_u{$userid}";
-        }
-        $this->delete_prefix_cache($prefix);
+        // The values are kept per user in the session; a new revision of the course makes them outdated.
+        \format_designer\local\progresscache::invalidate((int) $courseid);
     }
 
     /**
@@ -103,11 +100,8 @@ trait loader_trait {
      * @return void
      */
     public function delete_criteria_progress($courseid, $userid = 0) {
-        $prefix = "c_p_c{$courseid}";
-        if ($userid) {
-            $prefix .= "_u_{$userid}";
-        }
-        $this->delete_prefix_cache($prefix);
+        // The values are kept per user in the session; a new revision of the course makes them outdated.
+        \format_designer\local\progresscache::invalidate((int) $courseid);
     }
 
     /**

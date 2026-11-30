@@ -91,7 +91,10 @@ class renderer extends \core_courseformat\output\section_renderer {
         $course = $data->course;
         $this->modinfo = course_get_format($course)->get_modinfo();
 
-        \format_designer\helper::preload_section_backgrounds($course, $this->modinfo);
+        // Only Designer Pro shows section backgrounds.
+        if (\format_designer\helper::has_pro()) {
+            \format_designer\helper::preload_section_backgrounds($course, $this->modinfo);
+        }
 
         [$startid, $startclass] = $this->course_type_class($course);
         $startclass[] = ($course->coursedisplay && !$this->page->user_is_editing()) ? 'row' : '';
@@ -114,7 +117,11 @@ class renderer extends \core_courseformat\output\section_renderer {
         $data->issectionpageclass = $singlesection || ($course->coursedisplay == COURSE_DISPLAY_MULTIPAGE)
             ? 'section-page-layout' : '';
 
-        if (!\format_designer\helper::has_pro()) {
+        // The course header of Designer Basic, also with Designer Pro when its header type is "Basic layout".
+        if (
+            !\format_designer\helper::has_pro() ||
+            (isset($course->courseheadertype) && $course->courseheadertype == DESIGNER_COURSE_HEADER_BASIC)
+        ) {
             $data->headermetadata = $this->course_header_metadata_details($course);
         }
 
@@ -267,7 +274,8 @@ class renderer extends \core_courseformat\output\section_renderer {
         $sectionreturn = $onsectionpage ? $section->section : null;
 
         $coursecontext = context_course::instance($course->id);
-        $numsections = course_get_format($course)->get_last_section_number();
+        $format = course_get_format($course);
+        $numsections = $format->get_last_section_number();
         $isstealth = $section->section > $numsections;
 
         $baseurl = course_get_url($course, $sectionreturn, ['navigation' => true]);
@@ -286,7 +294,10 @@ class renderer extends \core_courseformat\output\section_renderer {
             }
 
             $controls['edit'] = [
-                'url'   => new moodle_url('/course/editsection.php', ['id' => $section->id, 'sr' => $sectionreturn]),
+                'url'   => new moodle_url(
+                    '/course/editsection.php',
+                    ['id' => $section->id] + \format_designer\helper::section_return_params($format, $section, $sectionreturn)
+                ),
                 'icon' => 'i/settings',
                 'name' => $streditsection,
                 'pixattr' => ['class' => ''],
@@ -369,10 +380,9 @@ class renderer extends \core_courseformat\output\section_renderer {
                 }
                 $url = new moodle_url('/course/editsection.php', [
                     'id' => $section->id,
-                    'sr' => $sectionreturn,
                     'delete' => 1,
                     'sesskey' => sesskey(),
-                ]);
+                ] + \format_designer\helper::section_return_params($format, $section, $sectionreturn));
                 $controls['delete'] = [
                     'url' => $url,
                     'icon' => 'i/delete',
@@ -551,9 +561,11 @@ class renderer extends \core_courseformat\output\section_renderer {
      */
     public function due_overdue_activities_count(): array {
         global $USER, $DB;
-        $cache = \format_designer\helper::get_cache_object();
-        $cachekey = "d_o_a_c_c{$this->modinfo->get_course()->id}_u{$USER->id}";
-        if (!$cache->get($cachekey)) {
+        // Due activities of the user, kept in the session (GitHub #76).
+        $courseid = $this->modinfo->get_course()->id;
+        $cachekey = "d_o_a_c_c{$courseid}_u{$USER->id}";
+        $cachedata = \format_designer\local\progresscache::get($courseid, $cachekey);
+        if (!$cachedata) {
             $duecount = $overduecount = 0;
             $modinfo = $this->modinfo;
             $completion = new \completion_info($this->modinfo->get_course());
@@ -573,9 +585,10 @@ class renderer extends \core_courseformat\output\section_renderer {
                     }
                 }
             }
-            $cache->set($cachekey, ['dues' => $duecount, 'overdues' => $overduecount]);
+            $cachedata = ['dues' => $duecount, 'overdues' => $overduecount];
+            \format_designer\local\progresscache::set($courseid, $cachekey, $cachedata);
         }
-        return $cache->get($cachekey);
+        return $cachedata;
     }
 
     /**
@@ -645,13 +658,12 @@ class renderer extends \core_courseformat\output\section_renderer {
      */
     public static function criteria_progress($course, $userid) {
         global $USER, $CFG;
-        $cache = \format_designer\helper::get_cache_object();
-        $cachekey = "c_p_c{$course->id}_u_{$userid}";
-        if ($cache->get($cachekey) === false) {
+        // Course progress of the user, kept in the session (GitHub #76).
+        $courseid = $course->id;
+        $cachekey = "c_p_c{$courseid}_u_{$userid}";
+        $cachedata = \format_designer\local\progresscache::get($courseid, $cachekey);
+        if ($cachedata === false) {
             $completion = new \completion_info($course);
-            if (!$completion->is_enabled()) {
-                $cache->set($cachekey, null);
-            }
 
             $modinfo = get_fast_modinfo($course);
             $context = \context_course::instance($course->id);
@@ -725,10 +737,6 @@ class renderer extends \core_courseformat\output\section_renderer {
                     $isapplycompletioncourses = false;
                     $isapplyallcriteria = false;
                 }
-            }
-
-            if (!$count) {
-                $cache->set($cachekey, null);
             }
 
             // Get the number of modules that have been completed.
@@ -906,11 +914,9 @@ class renderer extends \core_courseformat\output\section_renderer {
                 'uncompletioncriteriahtml' => $uncompletioncriteriahtml,
             ];
 
-            if (!$cache->get($cachekey)) {
-                $cache->set($cachekey, $cachedata);
-            }
+            \format_designer\local\progresscache::set($courseid, $cachekey, $cachedata);
         }
-        return $cache->get($cachekey);
+        return $cachedata;
     }
 
 

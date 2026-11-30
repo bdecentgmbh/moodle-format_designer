@@ -58,6 +58,12 @@ define('DESIGNER_TYPE_COLLAPSIBLE', 2);
 
 define('DESIGNER_TYPE_FLOW', 3);
 
+/**
+ * Course header type of Designer Pro that shows the course header of Designer Basic (the header types None, Hero and
+ * Content are 0, 1 and 2 in Designer Pro).
+ */
+define('DESIGNER_COURSE_HEADER_BASIC', 3);
+
 define('DESIGNER_HERO_ZERO_HIDE', 1);
 
 define('DESIGNER_HERO_ZERO_VISIBLE', 2);
@@ -114,6 +120,15 @@ class format_designer extends \core_courseformat\base {
      * @var array
      */
     private static $sectionoptionscache = [];
+
+    /**
+     * @var array Image fields of a section and their file areas. The images are in the file areas; the fields only carry
+     * the draft area of the edit form and aren't stored (DES-1015).
+     */
+    const SECTION_IMAGE_FILEAREAS = [
+        'sectiondesignerbackgroundimage' => 'sectiondesignbackground',
+        'sectiondesignercompletionbg' => 'sectiondesigncompletionbackground',
+    ];
 
     /**
      * Returns true if this course format uses sections.
@@ -330,6 +345,10 @@ class format_designer extends \core_courseformat\base {
         }
         if (get_config('format_designer', 'cardwidth') === 'column') {
             $page->add_body_class('format-designer-cards-keep-width');
+        }
+        if ((int) $CFG->branch >= 503) {
+            // Moodle 5.3 anchors the drawers beside the content, Designer's full width pages keep them at the edge.
+            $page->add_body_class('format-designer-edge-drawers');
         }
         if (\format_designer\helper::has_pro()) {
             // Fetch classes from pro designer and attach them to the body.
@@ -1076,41 +1095,6 @@ class format_designer extends \core_courseformat\base {
      * @return array
      */
     public function section_format_options($foreditform = false) {
-        global $PAGE, $COURSE;
-
-        $sectionid = optional_param('id', 0, PARAM_INT);
-        if ($sectionid && $PAGE->pagetype == 'course-editsection') {
-            $sectionbackdraftid = 0;
-            $sectioncompletionbackdraftid = 0;
-            $coursecontext = \context_course::instance($COURSE->id);
-            $format = course_get_format($COURSE);
-            file_prepare_draft_area(
-                $sectionbackdraftid,
-                $coursecontext->id,
-                'format_designer',
-                'sectiondesignbackground',
-                $sectionid,
-                ['accepted_types' => 'images',
-                    'maxfiles' => 1,
-                    ],
-            );
-            file_prepare_draft_area(
-                $sectioncompletionbackdraftid,
-                $coursecontext->id,
-                'format_designer',
-                'sectiondesigncompletionbackground',
-                $sectionid,
-                ['accepted_types' => 'images',
-                    'maxfiles' => 1,
-                ],
-            );
-            $format->set_section_option($sectionid, 'sectiondesignerbackgroundimage', $sectionbackdraftid);
-            $format->set_section_option(
-                $sectionid,
-                'sectiondesignercompletionbg',
-                $sectioncompletionbackdraftid
-            );
-        }
         return self::section_format_options_list($foreditform);
     }
 
@@ -1245,44 +1229,42 @@ class format_designer extends \core_courseformat\base {
         $oldsectionoptions = $this->get_section_options($oldsection->id);
         $coursecontext = \context_course::instance($course->id);
         $fs = get_file_storage();
-        if (!empty($oldsectionoptions)) {
-            foreach ($oldsectionoptions as $option => $value) {
-                if ($value) {
-                    $this->set_section_option($sectioninfo->id, $option, $value);
-                }
-
-                if (in_array($option, array_keys($fileareasections))) {
-                    $files = $fs->get_area_files(
-                        $coursecontext->id,
-                        $fileareasections[$option]['component'],
-                        $fileareasections[$option]['filearea'],
-                        $oldsection->id,
-                        'itemid, filepath, filename',
-                        false
-                    );
-                    $file = current($files);
-                    if ($file) {
-                        // Check if the file already exists to avoid duplicate pathnamehash errors.
-                        $existingfile = $fs->file_exists(
-                            $coursecontext->id,
-                            $fileareasections[$option]['component'],
-                            $fileareasections[$option]['filearea'],
-                            $sectioninfo->id,
-                            '/',
-                            $file->get_filename()
-                        );
-                        if (!$existingfile) {
-                            $userdraft = [
-                                'contextid' => $coursecontext->id,
-                                'component' => $fileareasections[$option]['component'],
-                                'filearea' => $fileareasections[$option]['filearea'],
-                                'itemid' => $sectioninfo->id,
-                                'filepath' => '/',
-                                'filename' => $file->get_filename(),
-                            ];
-                            $fs->create_file_from_storedfile($userdraft, $file);
-                        }
-                    }
+        foreach ($oldsectionoptions as $option => $value) {
+            if ($value && !array_key_exists($option, self::SECTION_IMAGE_FILEAREAS)) {
+                $this->set_section_option($sectioninfo->id, $option, $value);
+            }
+        }
+        // The images are copied by their file areas, the options don't tell whether a section has one (DES-1015).
+        foreach ($fileareasections as $filearea) {
+            $files = $fs->get_area_files(
+                $coursecontext->id,
+                $filearea['component'],
+                $filearea['filearea'],
+                $oldsection->id,
+                'itemid, filepath, filename',
+                false
+            );
+            $file = current($files);
+            if ($file) {
+                // Check if the file already exists to avoid duplicate pathnamehash errors.
+                $existingfile = $fs->file_exists(
+                    $coursecontext->id,
+                    $filearea['component'],
+                    $filearea['filearea'],
+                    $sectioninfo->id,
+                    '/',
+                    $file->get_filename()
+                );
+                if (!$existingfile) {
+                    $userdraft = [
+                        'contextid' => $coursecontext->id,
+                        'component' => $filearea['component'],
+                        'filearea' => $filearea['filearea'],
+                        'itemid' => $sectioninfo->id,
+                        'filepath' => '/',
+                        'filename' => $file->get_filename(),
+                    ];
+                    $fs->create_file_from_storedfile($userdraft, $file);
                 }
             }
         }
@@ -1341,6 +1323,10 @@ class format_designer extends \core_courseformat\base {
         if (\format_designer\helper::has_pro()) {
             local_designer\options::update_section_format_options($data);
         }
+        // Pro saved the images of the draft areas into the file areas, the draft ids are of no use later.
+        foreach (array_keys(self::SECTION_IMAGE_FILEAREAS) as $field) {
+            unset($data[$field]);
+        }
         return $this->update_format_options($data, $data['id']);
     }
 
@@ -1356,7 +1342,10 @@ class format_designer extends \core_courseformat\base {
      */
     protected function update_format_options($data, $sectionid = null) {
         global $DB;
-        $data = $this->validate_format_options((array)$data, $sectionid);
+        // Duplicating a section passes the editors without a value, which core can't expand.
+        $data = array_filter((array) $data, fn($value, $key) => substr($key, -7) !== '_editor' || is_string($value)
+            || is_array($value), ARRAY_FILTER_USE_BOTH);
+        $data = $this->validate_format_options($data, $sectionid);
         if (!$sectionid) {
             $allformatoptions = $this->course_format_options();
             $sectionid = 0;
@@ -2149,343 +2138,7 @@ function format_designer_extend_navigation_course($navigation, $course, $context
         $PAGE->requires->js_call_amd('format_popups/popups', 'init', [$context->id, $course->id, $sectionid ?? 0]);
     }
 
-    $isaddsecondary = ($navigation->children->count() <= 1 && $PAGE->context->contextlevel == CONTEXT_MODULE) &&
-    (\format_designer\helper::course_has_heroactivity($course) || $course->secondarymenutocourse);
-    $currentmodname = isset($PAGE->cm->modname) ? get_string('modulename', $PAGE->cm->modname) : '';
-    $curentmodurl = isset($PAGE->cm->id) ? new moodle_url("/mod/{$PAGE->cm->modname}/view.php", ['id' => $PAGE->cm->id]) : '';
-    $secondarycontent = html_writer::start_div('secondary-navigation d-print-none');
-    $secondarycontent .= html_writer::start_tag('nav', ['class' => 'moremenu navigation observed']);
-    $secondarycontent .= html_writer::start_tag('ul', ['id' => 'moremenu-63f8473d27694-nav-tabs',
-    'class' => 'nav more-nav nav-tabs', 'role' => 'menubar', ]);
-    $secondarycontent .= html_writer::start_tag('li', ['data-key' => 'modulepage', 'class' => 'nav-item', 'role' => 'none',
-    'data-forceintomoremenu' => 'false', ]);
-    $secondarycontent .= html_writer::link($curentmodurl, $currentmodname, ['role' => 'menuitem',
-    'class' => 'nav-link active active_tree_node', 'aria-current' => 'true', ]);
-    $secondarycontent .= html_writer::end_tag('li');
-        $secondarycontent .= html_writer::start_tag('li', ['role' => 'none',
-        'class' => 'nav-item dropdown dropdownmoremenu d-none', 'data-region' => 'morebutton', ]);
-            $secondarycontent .= html_writer::link('#', get_string('moremenu'), ['class' => 'dropdown-toggle nav-link',
-            'id' => 'moremenu-dropdown-63f8639161cce', 'role' => 'menuitem', 'data-toggle' => 'dropdown',
-                'aria-haspopup' => 'true', 'aria-expanded' => 'false', 'tabindex' => -1, ]);
-                $secondarycontent .= html_writer::start_tag('ul', ['class' => 'dropdown-menu dropdown-menu-left',
-                'data-region' => 'moredropdown', 'aria-labelledby' => 'moremenu-dropdown-63f8639161cce', 'role' => 'menu', ]);
-                $secondarycontent .= html_writer::end_tag('ul');
-                $secondarycontent .= html_writer::end_tag('li');
-                $secondarycontent .= html_writer::end_tag('ul');
-    $secondarycontent .= html_writer::end_tag('nav');
-    $secondarycontent .= html_writer::end_div('');
-
-    // Add the course menu opition for all course pages.
-    $secondarymenutocoursecontent = '';
-    // Add the module page to visible the back to main course.
-    $modbacktomain = '';
-    if ($course->secondarymenutocourse) {
-        $secondarymenutocoursecontent .= html_writer::start_tag("li", ["data-key" => 'designercoursehome',
-        "class" => "nav-item", "role" => "none", "data-forceintomoremenu" => "true", ]);
-        $secondarymenutocoursecontent .= html_writer::link(
-            new moodle_url('/course/view.php', ['id' => $course->id]),
-            get_string('strsecondarymenucourse', 'format_designer'),
-            ['role' => 'menuitem',
-            'class' => 'designercoursehome',
-            "tabindex" => "-1" ]
-        );
-        $secondarymenutocoursecontent .= html_writer::end_tag("li");
-
-        if (
-            \format_designer\helper::has_pro() && $course->prerequisitesbackmain
-            && $maincourse = \local_designer\helper::is_prerequisites_maincourse($course)
-        ) {
-            $modbacktomain .= html_writer::start_tag("li", ["data-key" => 'backtomaincourse',
-            "class" => "nav-item", "role" => "none", "data-forceintomoremenu" => "false", ]);
-            $modbacktomain .= html_writer::link(
-                new moodle_url('/course/view.php', ['id' => $maincourse->id]),
-                get_string('backtomaincourse', 'format_designer'),
-                ['role' => 'menuitem',
-                'class' => 'backmain-course',
-                "tabindex" => "-1",
-                ]
-            );
-            $modbacktomain .= html_writer::end_tag("li");
-        }
-    }
-
-    $sql = "SELECT fd.* FROM
-            {format_designer_options} fd
-            JOIN {course_modules} cm ON fd.cmid = cm.id
-            WHERE courseid = :courseid AND cm.deletioninprogress = 0 AND
-            (fd.name='heroactivity' OR fd.name='heroactivitypos') ORDER BY fd.cmid DESC";
-    $records = $DB->get_records_sql($sql, ['courseid' => $course->id]);
-    $neg = [];
-    $pos = [];
-    $reports = [];
-    if ($records) {
-        foreach ($records as $record) {
-            $reports[$record->cmid][$record->name] = $record->value;
-            $reports[$record->cmid]['cmid'] = $record->cmid;
-        }
-    }
-
-    $neg = [];
-    $pos = [];
-    $reports = \format_designer\helper::section_zero_tomake_hero($reports, $course);
-
-    $modinfo = get_fast_modinfo($course);
-    $cmcache = [];
-
-    if ($reports) {
-        foreach ($reports as $report) {
-            $cmid = $report['cmid'];
-            // Get CM from modinfo (cached, no DB query).
-            try {
-                $cm = $modinfo->get_cm($cmid);
-                $cmcache[$cmid] = $cm;
-            } catch (Exception $e) {
-                // CM not found or not accessible.
-                continue;
-            }
-
-            if ($report['heroactivitypos'] < 0) {
-                $neg[] = $report;
-            } else {
-                $pos[] = $report;
-            }
-        }
-        usort($neg, function ($a, $b) {
-            return $b['heroactivitypos'] - $a['heroactivitypos'];
-        });
-        usort($pos, function ($a, $b) {
-            return $a['heroactivitypos'] - $b['heroactivitypos'];
-        });
-    }
-
-    $content = '';
-    $modulecontent = false;
-    $ishidecurrentcmid = false;
-    $heroactivityduplicate = get_config("format_designer", "avoidduplicate_heromodentry") == 1 ? true : false;
-    $contextlevel = $PAGE->context->contextlevel;
-    $modinfo = get_fast_modinfo($course);
-    if ($reports) {
-        $reports = array_merge($neg, $pos);
-        foreach ($reports as $report) {
-            if ($report['heroactivity']) {
-                $cm = $modinfo->get_cm($report['cmid']);
-                $modurl = new moodle_url("/mod/$cm->modname/view.php", ['id' => $cm->id]);
-                $nodepos = $report['heroactivitypos'];
-                $cmtitle = $format->get_cm_secondary_title($cm);
-                if ($contextlevel == CONTEXT_MODULE) {
-                    if ($report['heroactivity'] == DESIGNER_HERO_ACTIVITY_EVERYWHERE) {
-                        if ($cm->id == $PAGE->cm->id && $heroactivityduplicate) {
-                            $ishidecurrentcmid = true;
-                        }
-                        $content .= html_writer::start_tag("li", ["data-key" => $cm->id, "class" => "nav-item",
-                            "role" => "none", "data-forceintomoremenu" => "true", ]);
-                            $linkclass = "designer-hero-activity position_$nodepos dropdown-item";
-                            $content .= html_writer::link($modurl, $cmtitle, ['role' => 'menuitem', 'class' => $linkclass,
-                            "tabindex" => "-1", "data-mod" => $cm->name, "data-cm" => $cm->id, ]);
-                            $content .= html_writer::end_tag("li");
-                        $modulecontent = true;
-                    }
-                } else {
-                    $node = $navigation->create($cmtitle, $modurl, navigation_node::TYPE_SETTING, $cm->name, $cm->id);
-                    $node->add_class('designer-hero-activity');
-                    $node->add_class("position_$nodepos");
-                    $navigation->add_node($node);
-                }
-            }
-        }
-    }
-
-    $designerpro = 0;
-    $prerequisitebnewtab = 0;
-    $courseprerequisitepos = 0;
-    if (\format_designer\helper::has_pro()) {
-        $course = course_get_format($course->id)->get_course();
-        $prerequisitebnewtab = $course->prerequisitesnewtab;
-        $courseprerequisitepos = ($course->courseprerequisitepos > 0) ? $course->courseprerequisitepos : 0;
-        $designerpro = true;
-    }
-
-    $currentmodclass = ($PAGE->context->contextlevel == CONTEXT_MODULE) ? "nav.moremenu li[data-key=\"{$PAGE->cm->id}\"]" : "";
-    $currentcmid = ($PAGE->context->contextlevel == CONTEXT_MODULE) ? $PAGE->cm->id : 0;
-    // The link HTML is inserted from a script tag. Encode it as a JavaScript string so a
-    // title character that survives HTML escaping cannot terminate the script.
-    $jsonflags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
-    $heroactivityhtml = json_encode($content, $jsonflags);
-    // The same applies to the menu HTML built from language strings, which may contain an apostrophe.
-    $secondarycontenthtml = json_encode($secondarycontent, $jsonflags);
-    $secondarymenutocoursehtml = json_encode($secondarymenutocoursecontent, $jsonflags);
-    $modbacktomainhtml = json_encode($modbacktomain, $jsonflags);
-
-    $PAGE->requires->js_amd_inline("
-        require(['jquery', 'core/moremenu'], function($, MenuMore) {
-            $(document).ready(function() {
-                // Added the secondary navigation when menu is empty.
-                if ('$isaddsecondary' && !document.querySelector('.secondary-navigation')) {
-                    $($secondarycontenthtml).insertAfter('#page-header');
-                }
-                var moremenu = document.querySelector('.secondary-navigation ul.nav-tabs .dropdownmoremenu ul');
-                // Added the hero activities on the module page.
-                if ('$modulecontent') {
-                    if (moremenu) {
-                        $(moremenu).append($heroactivityhtml);
-                    }
-                }
-
-                // Added the course menu on the module page.
-                var coursehome = document.querySelectorAll('nav.moremenu li[data-key=coursehome]')[0];
-                if ($secondarymenutocoursehtml && !coursehome) {
-                    if (moremenu) {
-                        $(moremenu).append($secondarymenutocoursehtml);
-                    }
-                }
-
-                // Added the course menu on the module page.
-                var backtomaincourse = document.querySelectorAll('nav.moremenu li[data-key=backtomaincourse]')[0];
-                if ($modbacktomainhtml && !backtomaincourse) {
-                    if (moremenu) {
-                        $(moremenu).append($modbacktomainhtml);
-                    }
-                }
-
-                var secondarynav = document.querySelector('.secondary-navigation ul.nav-tabs');
-                // Return false when the secondary nav is empty.
-                if (secondarynav == undefined) {
-                    return false;
-                }
-
-
-                function checkPosition(element, pos) {
-                    if ($(element.children).hasClass('designer-hero-activity')) {
-                        pos += 1;
-                        return checkPosition(secondarynav.children[pos], pos);
-                    } else {
-                        return pos;
-                    }
-                }
-
-                var heroActivity = document.querySelectorAll('.secondary-navigation .designer-hero-activity');
-                var i = 0;
-                var baseTab = document.querySelectorAll('.secondary-navigation ul.nav-tabs li')[0];
-                if (baseTab) {
-                    var baseDataElement = baseTab.getAttribute('data-key');
-                }
-                var dropdownmenu = document.querySelectorAll('.secondary-navigation .dropdownmoremenu .nav-item');
-                var morebutton = document.querySelector('.secondary-navigation .nav li[data-region=morebutton]');
-
-                // Remove the dropdown menu and push to the all elements in the outer nav item.
-                if (heroActivity.length && dropdownmenu) {
-                    dropdownmenu.forEach((e) => {
-                        e.classList.remove('nav-link');
-                        e.children[0].classList.remove('dropdown-item');
-                        e.children[0].classList.add('nav-link');
-                        e.setAttribute('data-forceintomoremenu', 'false');
-                        secondarynav.insertBefore(e, morebutton);
-                    });
-                    $('.secondary-navigation .dropdownmoremenu .nav-item').remove();
-                }
-
-
-                // Check the hero activity or not to change the position.
-                if (heroActivity) {
-                    heroActivity.forEach((e) => {
-                        e.classList.remove('dropdown-item');
-                        e.classList.add('nav-link');
-                        // Get the postion class.
-                        var posClass = Array.from(e.classList).find(element => {
-                            if (element.includes('position_')) {
-                                return true;
-                            }
-                        });
-                        // Convert the position.
-                        var pos = posClass.substr(9, 3);
-                        pos = Number(pos);
-                        parent = e.parentNode;
-                        parent.setAttribute('data-forceintomoremenu', 'false');
-                        // Check to position wheather add to basenode after or before.
-                        if (pos < 0) {
-                            pos = 0;
-                        } else {
-                            pos += i;
-                        }
-                        let poselement = secondarynav.children[pos];
-                        if (secondarynav.children[pos] == null) {
-                            poselement = secondarynav.children[0];
-                        }
-                        pos = checkPosition(poselement, pos);
-                        // Insert the heroactivity to current position.
-                        if (secondarynav.children[pos] !== undefined) {
-                            secondarynav.insertBefore(parent, secondarynav.children[pos]);
-                        } else {
-                            secondarynav.insertBefore(parent, morebutton);
-                        }
-                        var nodes = Array.prototype.slice.call(secondarynav.children);
-                        var baseSelector = '.secondary-navigation ul.nav-tabs li'+'[data-key='+baseDataElement+']';
-                        var baseHandler = document.querySelector(baseSelector);
-                        i = nodes.indexOf(baseHandler);
-                    });
-                }
-
-                // Remove the dupilcate entry.
-                var modulepage = document.querySelectorAll('nav.moremenu li[data-key=modulepage]')[0];
-                if ('$heroactivityduplicate' && modulepage) {
-                    let moduleurl = modulepage.children[0].getAttribute('href');
-                    let paramString = moduleurl.split('?')[1];
-                    let moduleurlparams = new URLSearchParams(paramString);
-                    let cmid = moduleurlparams.get('id');
-                    if (cmid == '$currentcmid' && '$ishidecurrentcmid') {
-                        isActive = modulepage.children[0].classList.contains('active');
-                        modulepage.remove();
-                        var currentdesignermod = document.querySelectorAll('$currentmodclass')[0];
-                        if (currentdesignermod && isActive) {
-                            $(currentdesignermod).find('.nav-link').addClass('active');
-                        }
-                    }
-                }
-
-
-                if ($designerpro) {
-                    var prerequisites = document.querySelectorAll('.prerequisites-course')[0];
-                    var moremenulink = document.querySelector('.secondary-navigation ul.nav-tabs .dropdownmoremenu a');
-                    if (moremenulink) {
-                        moremenulink.classList.remove('active');
-                    }
-                    if (prerequisites) {
-                        prerequisites.classList.remove('dropdown-item');
-                        prerequisites.classList.add('nav-link');
-                        if ($prerequisitebnewtab) {
-                            prerequisites.setAttribute('target', '_blank');
-                        }
-                        let parent = prerequisites.parentNode;
-                        parent.setAttribute('data-forceintomoremenu', 'false');
-                        secondarynav.insertBefore(parent, secondarynav.children[$courseprerequisitepos]);
-                    }
-                }
-
-                var designercoursehome = document.querySelectorAll('.moremenu .designercoursehome')[0];
-                if (designercoursehome) {
-                        designercoursehome.classList.remove('dropdown-item');
-                        designercoursehome.classList.add('nav-link');
-                        let parent = designercoursehome.parentNode;
-                        parent.setAttribute('data-forceintomoremenu', 'false');
-                        secondarynav.insertBefore(parent, secondarynav.children[0]);
-                }
-                // Insert the prerequisite course link to secondary nav.
-                if ($designerpro) {
-                    var backmaincourse = document.querySelectorAll('.backmain-course')[0];
-                    if (backmaincourse) {
-                        backmaincourse.classList.remove('dropdown-item');
-                        backmaincourse.classList.add('nav-link');
-                        let parent = backmaincourse.parentNode;
-                        parent.setAttribute('data-forceintomoremenu', 'false');
-                        secondarynav.insertBefore(parent, secondarynav.children[0]);
-                    }
-                }
-                // Let core's more menu recalculate which items fit, now that the items have moved.
-                window.dispatchEvent(new Event('resize'));
-                return true;
-            });
-        });
-    ");
+    // Designer's items in the secondary navigation are added by \format_designer\local\secondarynav::extend().
 }
 
 /**

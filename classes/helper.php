@@ -161,12 +161,10 @@ class helper {
             $list->profileimageurl = $userpicture->get_url($PAGE)->out(false);
 
             $list->role = $roles; // List of roles, user assigned to.
-            $list->showaddtocontacts = ($USER->id != $user->id) ? true : false;
-            // Check this staff is in current user contact.
-            $iscontact = \core_message\api::is_contact($USER->id, $user->id);
-            $list->iscontact = $iscontact;
-            $list->contacttitle = $iscontact ? get_string('removefromyourcontacts', 'message') :
-                get_string('addtoyourcontacts', 'message');
+            // Message and contact buttons, as far as the current user can use them.
+            foreach (self::staff_contact_actions($userid) as $key => $value) {
+                $list->$key = $value;
+            }
             // List of custom fields.
             $list->customfield = $customfield;
             // Add active class to the first user for carousel.
@@ -176,6 +174,58 @@ class helper {
             $i++;
         }
         return $staffs;
+    }
+
+    /**
+     * The message and contact buttons of a staff user that the current user can use.
+     *
+     * Moodle only lets users message, or send contact requests to, people they share a course with, unless the site
+     * allows messages to all users. So a user who views the course through guest access or isn't enrolled would get
+     * "Can not contact user" from the buttons. They are left out when they wouldn't work.
+     *
+     * @param int $staffid Staff user id.
+     * @return array cansendmessage, showaddtocontacts, hascontactactions, iscontact and contacttitle.
+     */
+    public static function staff_contact_actions(int $staffid): array {
+        global $USER;
+
+        $isself = $USER->id == $staffid;
+        $iscontact = \core_message\api::is_contact($USER->id, $staffid);
+        $cansendmessage = !$isself && isloggedin() && !isguestuser() &&
+            \core_message\api::can_send_message($staffid, $USER->id);
+        // An existing contact can always be removed.
+        $showaddtocontacts = !$isself && isloggedin() && !isguestuser() &&
+            ($iscontact || \core_message\api::can_create_contact($USER->id, $staffid));
+        return [
+            'cansendmessage' => $cansendmessage,
+            'showaddtocontacts' => $showaddtocontacts,
+            'hascontactactions' => $cansendmessage || $showaddtocontacts,
+            'iscontact' => $iscontact,
+            'contacttitle' => $iscontact ? get_string('removefromyourcontacts', 'message') :
+                get_string('addtoyourcontacts', 'message'),
+        ];
+    }
+
+    /**
+     * The parameters of a link to core's section edit page that bring the user back to the page they came from.
+     *
+     * Moodle 5.3 deprecates the sr parameter for returnoptions (MDL-86284), and logs a debugging notice when a page gets
+     * it. Before 5.3, sr is only added when there is a section page to return to.
+     *
+     * @param \core_courseformat\base $format Course format.
+     * @param \section_info|\stdClass $section Section the link is for.
+     * @param int|null $sectionreturn Section number of the section page the link is on, null on the course page.
+     * @return array URL parameters.
+     */
+    public static function section_return_params(
+        \core_courseformat\base $format,
+        \section_info|\stdClass $section,
+        ?int $sectionreturn
+    ): array {
+        if (method_exists($format, 'get_return_options')) {
+            return ['returnoptions' => $format->get_return_options($section)];
+        }
+        return is_null($sectionreturn) ? [] : ['sr' => $sectionreturn];
     }
 
     /**
@@ -266,21 +316,8 @@ class helper {
             return;
         }
 
-        $format = course_get_format($course);
-
-        // Get all section IDs that have background images.
-        $sectionids = [];
-        foreach ($sections as $section) {
-            $hasbackground = $format->get_section_option($section->id, 'sectiondesignerbackgroundimage') ?? null;
-            if (!empty($hasbackground)) {
-                $sectionids[] = $section->id;
-            }
-        }
-
-        if (empty($sectionids)) {
-            self::$preloadedcourses[$course->id] = true;
-            return;
-        }
+        // The sections that have a background are the ones with files, the image options don't tell (DES-1015).
+        $sectionids = array_map(fn($section) => $section->id, $sections);
 
         // ONE SQL query to load ALL background files.
         [$insql, $params] = $DB->get_in_or_equal($sectionids, SQL_PARAMS_NAMED);
@@ -477,15 +514,8 @@ class helper {
     public static function get_section_background_image($section, $course, $modinfo): string {
         $basecachekey = $section->id . '_' . $course->id;
 
-        if (empty(self::$backgroundcache)) {
-            self::preload_section_backgrounds($course, $modinfo);
-        }
-
-        $format = course_get_format($section->course);
-        $sectiondesignerbackgroundimage = $format->get_section_option($section->id, 'sectiondesignerbackgroundimage') ?? null;
-        if (empty($sectiondesignerbackgroundimage)) {
-            return '';
-        }
+        // Loads each course once, also when a page shows sections of several courses.
+        self::preload_section_backgrounds($course, $modinfo);
 
         // Determine filearea.
         $filearea = 'sectiondesignbackground';
@@ -699,6 +729,14 @@ class helper {
         } else {
             unset(self::$videotimerecords[$courseid]);
         }
+    }
+
+    /**
+     * Forget the preloaded section backgrounds (for tests, where the ids of new courses repeat).
+     */
+    public static function reset_section_backgrounds(): void {
+        self::$backgroundcache = [];
+        self::$preloadedcourses = [];
     }
 
     /**

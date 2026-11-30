@@ -88,7 +88,7 @@ class behat_format_designer extends behat_base {
     public function i_check_heroactivity_position($name, $pos): void {
         $script = "
             return (function() {
-                var val = document.querySelector('.secondary-navigation .moremenu ul li:nth-child($pos) a.nav-link').innerHTML;
+                var val = document.querySelector('.secondary-navigation ul.more-nav > li:nth-child($pos) a').textContent;
                 return val.trim();
             })();
         ";
@@ -109,7 +109,7 @@ class behat_format_designer extends behat_base {
     public function i_check_heroactivity_not_in_the_position($name, $pos): void {
         $script = "
             return (function() {
-                var val = document.querySelector('.secondary-navigation .moremenu ul li:nth-child($pos) a.nav-link').innerHTML;
+                var val = document.querySelector('.secondary-navigation ul.more-nav > li:nth-child($pos) a').textContent;
                 return val.trim();
             })();
         ";
@@ -131,6 +131,17 @@ class behat_format_designer extends behat_base {
     }
 
     /**
+     * Skips the scenario without the Designer Pro code, for features of Designer Pro.
+     *
+     * @Given /^Designer Pro is installed$/
+     */
+    public function designer_pro_is_installed(): void {
+        if (!array_key_exists('designer', \core_component::get_plugin_list('local'))) {
+            throw new \Moodle\BehatExtension\Exception\SkippedException('Designer Pro is not installed.');
+        }
+    }
+
+    /**
      * Checks that the visible elements sit in one row, e.g. the items of the secondary navigation.
      *
      * @Then /^the visible "(?P<selector>(?:[^"]|\\")*)" css elements should be in one row$/
@@ -147,6 +158,69 @@ class behat_format_designer extends behat_base {
                 count(array_unique($tops)),
                 implode(', ', $tops)
             );
+            throw new ExpectationException($message, $this->getSession());
+        }
+    }
+
+    /**
+     * Checks that nothing else is painted over the visible elements, e.g. the items of an open dropdown menu.
+     *
+     * @Then /^the visible "(?P<selector>(?:[^"]|\\")*)" css elements should not be covered by other elements$/
+     * @param string $selector CSS selector of the elements.
+     */
+    public function visible_css_elements_should_not_be_covered(string $selector): void {
+        $this->find('css', $selector);
+        // For each visible element, what the browser shows in its middle when it isn't the element itself.
+        $covered = $this->evaluate_script('return (() => {
+            const elements = Array.from(document.querySelectorAll(' . json_encode($selector) . '))
+                .filter(e => e.getClientRects().length);
+            elements[elements.length - 1].scrollIntoView({block: "center"});
+            return elements.map(element => {
+                const rect = element.getBoundingClientRect();
+                const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+                if (!hit || element.contains(hit)) {
+                    return "";
+                }
+                const owner = hit.closest("li.activity, li.section");
+                return element.textContent.trim() + ": " + hit.tagName.toLowerCase() +
+                    (owner ? " in #" + owner.id : "");
+            }).filter(text => text);
+        })();');
+        if ($covered) {
+            throw new ExpectationException('Covered: ' . implode('; ', $covered), $this->getSession());
+        }
+    }
+
+    /**
+     * Checks that the open drawers and the drawer toggle buttons are beside an element, e.g. the course content.
+     *
+     * They are fixed on the screen, so only their horizontal position counts: what scrolls below them is covered.
+     *
+     * @Then /^the "(?P<selector>(?:[^"]|\\")*)" css element should be clear of the drawers$/
+     * @param string $selector CSS selector of the element.
+     */
+    public function css_element_should_be_clear_of_the_drawers(string $selector): void {
+        $this->find('css', $selector);
+        $overlaps = $this->evaluate_script('return (() => {
+            const visible = e => e.getClientRects().length && getComputedStyle(e).visibility !== "hidden";
+            const element = Array.from(document.querySelectorAll(' . json_encode($selector) . ')).find(visible);
+            const box = element.getBoundingClientRect();
+            return Array.from(document.querySelectorAll(".drawer.show, .drawer-toggles .drawer-toggler .btn"))
+                .filter(visible)
+                .filter(other => {
+                    const rect = other.getBoundingClientRect();
+                    return rect.width > 0 && rect.height > 0 &&
+                        Math.min(box.right, rect.right) - Math.max(box.left, rect.left) > 0.5;
+                })
+                .map(other => {
+                    const rect = other.getBoundingClientRect();
+                    const toggle = other.closest(".drawer-toggler");
+                    const name = other.id || (toggle ? toggle.className : other.className);
+                    return name + " (" + Math.round(rect.left) + "-" + Math.round(rect.right) + ")";
+                });
+        })();');
+        if ($overlaps) {
+            $message = '"' . $selector . '" is below: ' . implode('; ', $overlaps);
             throw new ExpectationException($message, $this->getSession());
         }
     }
@@ -383,6 +457,83 @@ class behat_format_designer extends behat_base {
     }
 
     /**
+     * Starts dragging an activity and moves it over another element, without dropping it.
+     *
+     * Uses the browser's drag and drop events, as a mouse drag would: the course editor then marks the drop position.
+     *
+     * @When /^I drag "(?P<activity>(?:[^"]|\\")*)" activity over "(?P<target>(?:[^"]|\\")*)" "(?P<selectortype>[^"]*)"$/
+     * @param string $activity Name of the activity to drag.
+     * @param string $target Element to drag it over.
+     * @param string $selectortype Selector type of the element.
+     */
+    public function i_drag_activity_over(string $activity, string $target, string $selectortype): void {
+        $source = $this->get_selected_node('activity', $activity);
+        $over = $this->get_selected_node($selectortype, $target);
+        $this->execute_script('(() => {
+            const source = document.evaluate(' . json_encode($source->getXpath()) . ', document, null,
+                XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
+            const over = document.evaluate(' . json_encode($over->getXpath()) . ', document, null,
+                XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
+            const dataTransfer = new DataTransfer();
+            const fire = (element, type) => element.dispatchEvent(
+                new DragEvent(type, {bubbles: true, cancelable: true, dataTransfer: dataTransfer}));
+            fire(source, "dragstart");
+            fire(over, "dragenter");
+            fire(over, "dragover");
+            window.formatDesignerDrag = {source: source, over: over, dataTransfer: dataTransfer};
+        })();');
+    }
+
+    /**
+     * Checks that the drop position line is shown before or after an activity while an activity is dragged.
+     *
+     * @Then /^the drop position should be shown (?P<position>before|after) "(?P<activity>(?:[^"]|\\")*)" activity$/
+     * @param string $position "before" (core's drop-up) or "after" (core's drop-down, the end of a section).
+     * @param string $activity Name of the activity.
+     */
+    public function drop_position_should_be_shown(string $position, string $activity): void {
+        $node = $this->get_selected_node('activity', $activity);
+        $class = ($position == 'before') ? 'drop-up' : 'drop-down';
+        $line = $this->evaluate_script('return (() => {
+            const activity = document.evaluate(' . json_encode($node->getXpath()) . ', document, null,
+                XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue.closest("li.activity");
+            if (!activity.classList.contains(' . json_encode($class) . ')) {
+                return "no " + ' . json_encode($class) . ' + " class";
+            }
+            const style = getComputedStyle(activity, "::after");
+            const width = parseFloat(style.width) || 0;
+            const height = parseFloat(style.height) || 0;
+            if (style.content === "none" || style.display === "none" || style.visibility !== "visible" ||
+                    width < 2 || height < 2 || style.backgroundColor === "rgba(0, 0, 0, 0)") {
+                return "no visible line (" + style.content + ", " + width + "x" + height + ", " + style.backgroundColor + ")";
+            }
+            return "";
+        })();');
+        if ($line !== '') {
+            throw new ExpectationException(
+                "The drop position isn't shown {$position} \"{$activity}\": {$line}",
+                $this->getSession()
+            );
+        }
+    }
+
+    /**
+     * Drops the activity that is being dragged where it is.
+     *
+     * @When /^I drop the dragged activity$/
+     */
+    public function i_drop_the_dragged_activity(): void {
+        $this->execute_script('(() => {
+            const drag = window.formatDesignerDrag;
+            const fire = (element, type) => element.dispatchEvent(
+                new DragEvent(type, {bubbles: true, cancelable: true, dataTransfer: drag.dataTransfer}));
+            fire(drag.over, "drop");
+            fire(drag.source, "dragend");
+        })();');
+        $this->wait_for_pending_js();
+    }
+
+    /**
      * Select an activity from the activity chooser, handling differences between Moodle versions.
      *
      * In Moodle 5.1+, after clicking the activity link, an additional "Add selected activity" button
@@ -405,6 +556,51 @@ class behat_format_designer extends behat_base {
                 "Add selected activity", "button",
                 "Add an activity or resource", "dialogue",
             ]);
+        }
+    }
+
+    /**
+     * Checks that the visible elements in the same row have the same height, e.g. the section cards of a course.
+     *
+     * @Then /^the visible "(?P<selector>(?:[^"]|\\")*)" css elements in a row should have the same height$/
+     * @param string $selector CSS selector of the elements.
+     */
+    public function visible_css_elements_in_a_row_should_have_the_same_height(string $selector): void {
+        $this->find('css', $selector);
+        $boxes = $this->evaluate_script('return Array.from(document.querySelectorAll(' . json_encode($selector) . '))' .
+            '.filter(e => e.getClientRects().length).map(e => { const r = e.getBoundingClientRect(); ' .
+            'return [Math.round(r.top), Math.round(r.height)]; });');
+        $rows = [];
+        foreach ($boxes as [$top, $height]) {
+            $rows[$top][] = $height;
+        }
+        if (count($rows) == count($boxes)) {
+            throw new ExpectationException('No two of the ' . count($boxes) . ' elements are in one row', $this->getSession());
+        }
+        foreach ($rows as $top => $heights) {
+            if (max($heights) - min($heights) > 1) {
+                $message = sprintf('The elements of the row at %dpx have the heights %s', $top, implode(', ', $heights));
+                throw new ExpectationException($message, $this->getSession());
+            }
+        }
+    }
+
+    /**
+     * Checks that the visible elements have the same width, e.g. the activities of a section in a list.
+     *
+     * @Then /^the visible "(?P<selector>(?:[^"]|\\")*)" css elements should have the same width$/
+     * @param string $selector CSS selector of the elements.
+     */
+    public function visible_css_elements_should_have_the_same_width(string $selector): void {
+        $this->find('css', $selector);
+        $widths = $this->evaluate_script('return Array.from(document.querySelectorAll(' . json_encode($selector) . '))' .
+            '.filter(e => e.getClientRects().length).map(e => Math.round(e.getBoundingClientRect().width));');
+        if (count($widths) < 2) {
+            throw new ExpectationException('Fewer than two visible elements match ' . $selector, $this->getSession());
+        }
+        if (max($widths) - min($widths) > 1) {
+            $message = sprintf('The elements have the widths %s', implode(', ', $widths));
+            throw new ExpectationException($message, $this->getSession());
         }
     }
 }
