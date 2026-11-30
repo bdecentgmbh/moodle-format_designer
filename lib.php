@@ -122,6 +122,15 @@ class format_designer extends \core_courseformat\base {
     private static $sectionoptionscache = [];
 
     /**
+     * @var array Image fields of a section and their file areas. The images are in the file areas; the fields only carry
+     * the draft area of the edit form and aren't stored (DES-1015).
+     */
+    const SECTION_IMAGE_FILEAREAS = [
+        'sectiondesignerbackgroundimage' => 'sectiondesignbackground',
+        'sectiondesignercompletionbg' => 'sectiondesigncompletionbackground',
+    ];
+
+    /**
      * Returns true if this course format uses sections.
      *
      * @return bool
@@ -1086,41 +1095,6 @@ class format_designer extends \core_courseformat\base {
      * @return array
      */
     public function section_format_options($foreditform = false) {
-        global $PAGE, $COURSE;
-
-        $sectionid = optional_param('id', 0, PARAM_INT);
-        if ($sectionid && $PAGE->pagetype == 'course-editsection') {
-            $sectionbackdraftid = 0;
-            $sectioncompletionbackdraftid = 0;
-            $coursecontext = \context_course::instance($COURSE->id);
-            $format = course_get_format($COURSE);
-            file_prepare_draft_area(
-                $sectionbackdraftid,
-                $coursecontext->id,
-                'format_designer',
-                'sectiondesignbackground',
-                $sectionid,
-                ['accepted_types' => 'images',
-                    'maxfiles' => 1,
-                    ],
-            );
-            file_prepare_draft_area(
-                $sectioncompletionbackdraftid,
-                $coursecontext->id,
-                'format_designer',
-                'sectiondesigncompletionbackground',
-                $sectionid,
-                ['accepted_types' => 'images',
-                    'maxfiles' => 1,
-                ],
-            );
-            $format->set_section_option($sectionid, 'sectiondesignerbackgroundimage', $sectionbackdraftid);
-            $format->set_section_option(
-                $sectionid,
-                'sectiondesignercompletionbg',
-                $sectioncompletionbackdraftid
-            );
-        }
         return self::section_format_options_list($foreditform);
     }
 
@@ -1255,44 +1229,42 @@ class format_designer extends \core_courseformat\base {
         $oldsectionoptions = $this->get_section_options($oldsection->id);
         $coursecontext = \context_course::instance($course->id);
         $fs = get_file_storage();
-        if (!empty($oldsectionoptions)) {
-            foreach ($oldsectionoptions as $option => $value) {
-                if ($value) {
-                    $this->set_section_option($sectioninfo->id, $option, $value);
-                }
-
-                if (in_array($option, array_keys($fileareasections))) {
-                    $files = $fs->get_area_files(
-                        $coursecontext->id,
-                        $fileareasections[$option]['component'],
-                        $fileareasections[$option]['filearea'],
-                        $oldsection->id,
-                        'itemid, filepath, filename',
-                        false
-                    );
-                    $file = current($files);
-                    if ($file) {
-                        // Check if the file already exists to avoid duplicate pathnamehash errors.
-                        $existingfile = $fs->file_exists(
-                            $coursecontext->id,
-                            $fileareasections[$option]['component'],
-                            $fileareasections[$option]['filearea'],
-                            $sectioninfo->id,
-                            '/',
-                            $file->get_filename()
-                        );
-                        if (!$existingfile) {
-                            $userdraft = [
-                                'contextid' => $coursecontext->id,
-                                'component' => $fileareasections[$option]['component'],
-                                'filearea' => $fileareasections[$option]['filearea'],
-                                'itemid' => $sectioninfo->id,
-                                'filepath' => '/',
-                                'filename' => $file->get_filename(),
-                            ];
-                            $fs->create_file_from_storedfile($userdraft, $file);
-                        }
-                    }
+        foreach ($oldsectionoptions as $option => $value) {
+            if ($value && !array_key_exists($option, self::SECTION_IMAGE_FILEAREAS)) {
+                $this->set_section_option($sectioninfo->id, $option, $value);
+            }
+        }
+        // The images are copied by their file areas, the options don't tell whether a section has one (DES-1015).
+        foreach ($fileareasections as $filearea) {
+            $files = $fs->get_area_files(
+                $coursecontext->id,
+                $filearea['component'],
+                $filearea['filearea'],
+                $oldsection->id,
+                'itemid, filepath, filename',
+                false
+            );
+            $file = current($files);
+            if ($file) {
+                // Check if the file already exists to avoid duplicate pathnamehash errors.
+                $existingfile = $fs->file_exists(
+                    $coursecontext->id,
+                    $filearea['component'],
+                    $filearea['filearea'],
+                    $sectioninfo->id,
+                    '/',
+                    $file->get_filename()
+                );
+                if (!$existingfile) {
+                    $userdraft = [
+                        'contextid' => $coursecontext->id,
+                        'component' => $filearea['component'],
+                        'filearea' => $filearea['filearea'],
+                        'itemid' => $sectioninfo->id,
+                        'filepath' => '/',
+                        'filename' => $file->get_filename(),
+                    ];
+                    $fs->create_file_from_storedfile($userdraft, $file);
                 }
             }
         }
@@ -1351,6 +1323,10 @@ class format_designer extends \core_courseformat\base {
         if (\format_designer\helper::has_pro()) {
             local_designer\options::update_section_format_options($data);
         }
+        // Pro saved the images of the draft areas into the file areas, the draft ids are of no use later.
+        foreach (array_keys(self::SECTION_IMAGE_FILEAREAS) as $field) {
+            unset($data[$field]);
+        }
         return $this->update_format_options($data, $data['id']);
     }
 
@@ -1366,7 +1342,10 @@ class format_designer extends \core_courseformat\base {
      */
     protected function update_format_options($data, $sectionid = null) {
         global $DB;
-        $data = $this->validate_format_options((array)$data, $sectionid);
+        // Duplicating a section passes the editors without a value, which core can't expand.
+        $data = array_filter((array) $data, fn($value, $key) => substr($key, -7) !== '_editor' || is_string($value)
+            || is_array($value), ARRAY_FILTER_USE_BOTH);
+        $data = $this->validate_format_options($data, $sectionid);
         if (!$sectionid) {
             $allformatoptions = $this->course_format_options();
             $sectionid = 0;

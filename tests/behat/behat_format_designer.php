@@ -131,6 +131,17 @@ class behat_format_designer extends behat_base {
     }
 
     /**
+     * Skips the scenario without the Designer Pro code, for features of Designer Pro.
+     *
+     * @Given /^Designer Pro is installed$/
+     */
+    public function designer_pro_is_installed(): void {
+        if (!array_key_exists('designer', \core_component::get_plugin_list('local'))) {
+            throw new \Moodle\BehatExtension\Exception\SkippedException('Designer Pro is not installed.');
+        }
+    }
+
+    /**
      * Checks that the visible elements sit in one row, e.g. the items of the secondary navigation.
      *
      * @Then /^the visible "(?P<selector>(?:[^"]|\\")*)" css elements should be in one row$/

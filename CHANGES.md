@@ -1,6 +1,6 @@
 # Changes
 
-## 1.8 (2026113000)
+## 1.8 (2026113001)
 
 - Moodle 4.5 to 5.3; sites on 4.4 stay on 1.8 R2. (R3)
 - Hero activities, the course link on activity pages and the tabs of Designer Pro work with the new course menu of
@@ -15,6 +15,8 @@
 - In the list layout, the last activity of a section has the width of the others. (R3)
 - On Moodle 5.3, the course index, the block drawer and their buttons stay beside the full width course content
   instead of covering it; deprecated Bootstrap classes are replaced. (R3)
+- Opening the edit form of a section no longer stores anything before the form is saved; the background images of a
+  section are found by their files, also when a page shows sections of several courses. (R3)
 - The progress of a user is cached in the user's session instead of the application cache, so it isn't kept after the
   session ends. (R3)
 - New course header type "Basic layout" for Designer Pro, so courses keep the look of Designer Basic when Designer Pro

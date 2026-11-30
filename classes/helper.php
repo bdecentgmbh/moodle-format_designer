@@ -316,21 +316,8 @@ class helper {
             return;
         }
 
-        $format = course_get_format($course);
-
-        // Get all section IDs that have background images.
-        $sectionids = [];
-        foreach ($sections as $section) {
-            $hasbackground = $format->get_section_option($section->id, 'sectiondesignerbackgroundimage') ?? null;
-            if (!empty($hasbackground)) {
-                $sectionids[] = $section->id;
-            }
-        }
-
-        if (empty($sectionids)) {
-            self::$preloadedcourses[$course->id] = true;
-            return;
-        }
+        // The sections that have a background are the ones with files, the image options don't tell (DES-1015).
+        $sectionids = array_map(fn($section) => $section->id, $sections);
 
         // ONE SQL query to load ALL background files.
         [$insql, $params] = $DB->get_in_or_equal($sectionids, SQL_PARAMS_NAMED);
@@ -527,15 +514,8 @@ class helper {
     public static function get_section_background_image($section, $course, $modinfo): string {
         $basecachekey = $section->id . '_' . $course->id;
 
-        if (empty(self::$backgroundcache)) {
-            self::preload_section_backgrounds($course, $modinfo);
-        }
-
-        $format = course_get_format($section->course);
-        $sectiondesignerbackgroundimage = $format->get_section_option($section->id, 'sectiondesignerbackgroundimage') ?? null;
-        if (empty($sectiondesignerbackgroundimage)) {
-            return '';
-        }
+        // Loads each course once, also when a page shows sections of several courses.
+        self::preload_section_backgrounds($course, $modinfo);
 
         // Determine filearea.
         $filearea = 'sectiondesignbackground';
@@ -749,6 +729,14 @@ class helper {
         } else {
             unset(self::$videotimerecords[$courseid]);
         }
+    }
+
+    /**
+     * Forget the preloaded section backgrounds (for tests, where the ids of new courses repeat).
+     */
+    public static function reset_section_backgrounds(): void {
+        self::$backgroundcache = [];
+        self::$preloadedcourses = [];
     }
 
     /**

@@ -91,7 +91,10 @@ class renderer extends \core_courseformat\output\section_renderer {
         $course = $data->course;
         $this->modinfo = course_get_format($course)->get_modinfo();
 
-        \format_designer\helper::preload_section_backgrounds($course, $this->modinfo);
+        // Only Designer Pro shows section backgrounds.
+        if (\format_designer\helper::has_pro()) {
+            \format_designer\helper::preload_section_backgrounds($course, $this->modinfo);
+        }
 
         [$startid, $startclass] = $this->course_type_class($course);
         $startclass[] = ($course->coursedisplay && !$this->page->user_is_editing()) ? 'row' : '';
