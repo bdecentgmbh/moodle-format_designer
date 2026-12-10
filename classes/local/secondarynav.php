@@ -182,12 +182,15 @@ class secondarynav {
         array $heroes,
         ?\cm_info $cm
     ): void {
+        global $CFG;
         $tabs = $nav->children->get_key_list();
         $avoidduplicate = get_config('format_designer', 'avoidduplicate_heromodentry') == 1;
+        // Up to 5.2 the menu prints the text of a node as HTML, the React menu of 5.3 escapes it (DES-1019).
+        $escape = (int) $CFG->branch < 503;
         foreach ($heroes as $hero) {
             $herocm = $hero->cm;
             $node = navigation_node::create(
-                $format->get_cm_secondary_title($herocm),
+                $format->get_cm_secondary_title($herocm, $escape),
                 new moodle_url("/mod/{$herocm->modname}/view.php", ['id' => $herocm->id]),
                 navigation_node::TYPE_SETTING,
                 null,

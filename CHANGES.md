@@ -5,6 +5,7 @@
 - Moodle 4.5 to 5.3; sites on 4.4 stay on 1.8 R2. (R3)
 - Hero activities, the course link on activity pages and the tabs of Designer Pro work with the new course menu of
   Moodle 5.3, at the positions set for them. (R3)
+- Hero activities whose name contains an ampersand ("&") show it as it is in the course menu of Moodle 5.3. (R3)
 - Mark as done works on Moodle 5.3. (R3)
 - The colours follow the dark mode of Boost (Moodle 5.3, experimental). (R3)
 - The Message and Add to contacts buttons of the course staff only appear when they work, e.g. not through guest

@@ -1795,10 +1795,14 @@ class format_designer extends \core_courseformat\base {
      * the hero navigation link body. Quotes are kept, so callers that place the
      * value in an attribute or a script must still encode it.
      *
+     * Without escaping, the title is plain text for output that escapes it itself, such as the React menu of
+     * Moodle 5.3 (DES-1019).
+     *
      * @param object $cm Course module.
+     * @param bool $escape Whether to escape the title for HTML.
      * @return string Title passed through format_string() in the module context.
      */
-    public function get_cm_secondary_title($cm) {
+    public function get_cm_secondary_title($cm, bool $escape = true) {
         $secondarytitletype = \format_designer\options::get_option($cm->id, 'secondarytype');
         $title = '';
         if ($secondarytitletype == 'activitytitle') {
@@ -1811,7 +1815,7 @@ class format_designer extends \core_courseformat\base {
         }
         $title = !empty($title) ? $title : $cm->name;
         $modcontext = \context_module::instance($cm->id);
-        return format_string((string) $title, true, ['context' => $modcontext]);
+        return format_string((string) $title, true, ['context' => $modcontext, 'escape' => $escape]);
     }
 
     /**

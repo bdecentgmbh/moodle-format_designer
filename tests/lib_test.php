@@ -789,7 +789,7 @@ final class lib_test extends \advanced_testcase {
      * Custom activity titles are plain text and must pass through format_string() before templates and navigation use them.
      */
     public function test_custom_activity_title_is_formatted(): void {
-        global $PAGE, $COURSE;
+        global $CFG, $PAGE, $COURSE;
 
         $course = $this->getDataGenerator()->create_course(['format' => 'designer']);
         $module = $this->getDataGenerator()->create_module('page', [
@@ -849,7 +849,10 @@ final class lib_test extends \advanced_testcase {
         $PAGE->set_url('/course/view.php', ['id' => $course->id]);
         \format_designer\local\secondarynav::extend($PAGE);
         $node = $PAGE->secondarynav->get(\format_designer\local\secondarynav::HERO_PREFIX . $cm->id);
-        $this->assertSame($title, $node->text);
+        // Up to 5.2 the menu prints the text of a node as HTML, the React menu of 5.3 escapes it (DES-1019).
+        $escape = $CFG->branch < 503;
+        $this->assertSame($format->get_cm_secondary_title($cm, $escape), $node->text);
+        $this->assertStringNotContainsString('<script>', $node->text);
         // As the theme renders the menu.
         $renderer = $PAGE->get_renderer('core');
         $moremenu = new \core\navigation\output\more_menu($PAGE->secondarynav, 'nav-tabs');
@@ -868,6 +871,36 @@ final class lib_test extends \advanced_testcase {
             $activityname
         );
         $this->assertStringNotContainsString('<script>', $activityname);
+    }
+
+    /**
+     * The tab of a hero activity shows an ampersand in its name once escaped, on every Moodle version (DES-1019).
+     */
+    public function test_hero_activity_tab_escapes_once(): void {
+        global $CFG, $PAGE, $COURSE;
+
+        $this->setAdminUser();
+        $course = $this->getDataGenerator()->create_course(['format' => 'designer']);
+        $module = $this->getDataGenerator()->create_module('page', ['course' => $course->id, 'name' => "Tea & 'biscuits'"]);
+        \format_designer\options::insert_option($module->cmid, $course->id, 'secondarytype', 'activitytitle');
+        \format_designer\options::insert_option($module->cmid, $course->id, 'heroactivity', DESIGNER_HERO_ACTIVITY_EVERYWHERE);
+        \format_designer\options::$optionspercmid = [];
+        \format_designer\options::$bulkloaded = [];
+
+        $COURSE = $course;
+        $PAGE = new \moodle_page();
+        $PAGE->set_course($course);
+        $PAGE->set_url('/course/view.php', ['id' => $course->id]);
+        \format_designer\local\secondarynav::extend($PAGE);
+        $node = $PAGE->secondarynav->get(\format_designer\local\secondarynav::HERO_PREFIX . $module->cmid);
+
+        if ($CFG->branch < 503) {
+            // The menu prints the text as HTML.
+            $this->assertSame("Tea &amp; 'biscuits'", $node->text);
+        } else {
+            // The React menu escapes the text itself.
+            $this->assertSame("Tea & 'biscuits'", $node->text);
+        }
     }
 
     /**
