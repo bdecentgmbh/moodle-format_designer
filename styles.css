@@ -3783,3 +3783,11 @@ li.section.section-background-color .section-header-content.flow-stack .section-
 li.activity .mod-indent-outer .completion-html-card .completion-info form button.border-badge-notstarted {
     color: var(--bs-body-color);
 }
+
+/* Space between the section names and the arrows of the section navigation (DES-1021). */
+.format-designer .section-navigation.designer .larrow {
+    margin-inline-end: 0.25rem;
+}
+.format-designer .section-navigation.designer .rarrow {
+    margin-inline-start: 0.25rem;
+}

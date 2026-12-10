@@ -1,6 +1,6 @@
 # Changes
 
-## 1.8 (2026113001)
+## 1.8 (2026121000)
 
 - Moodle 4.5 to 5.3; sites on 4.4 stay on 1.8 R2. (R3)
 - Hero activities, the course link on activity pages and the tabs of Designer Pro work with the new course menu of
@@ -12,6 +12,8 @@
   access. (R3)
 - Drag and drop of activities shows where the activity will go. (R3)
 - With one section per page, the section cards of a row have the same height. (R3)
+- The section navigation puts the arrow after the name of the next section, as Moodle does, with space beside both
+  arrows. (R3)
 - In edit mode, the menus of an activity open above the next activities. (R3)
 - In the list layout, the last activity of a section has the width of the others. (R3)
 - On Moodle 5.3, the course index, the block drawer and their buttons stay beside the full width course content
