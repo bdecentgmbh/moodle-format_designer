@@ -33,6 +33,9 @@ Feature: Section pages in designer format
     And ".secondary-navigation" "css_element" should not exist
     # The page heading is the section name, the section doesn't repeat it.
     And ".course-content .sectionname" "css_element" should not exist
+    # The arrows are outside the section names, as in core (DES-1021).
+    And "//div[contains(@class, 'section-navigation designer')]/div[contains(@class, 'prevsection')]/a[span[@class='larrow'][not(preceding-sibling::node()[normalize-space()])]][contains(., 'Designer section 1')]" "xpath_element" should exist
+    And "//div[contains(@class, 'section-navigation designer')]/div[contains(@class, 'nextsection')]/a[span[@class='rarrow'][not(following-sibling::node()[normalize-space()])]][contains(., 'Designer section 3')]" "xpath_element" should exist
     And I click on "Designer section 3" "link" in the ".section-navigation" "css_element"
     And I should see "Designer section 3" in the ".breadcrumb" "css_element"
     And I should see "Page 3" in the "region-main" "region"

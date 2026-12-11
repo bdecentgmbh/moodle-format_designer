@@ -309,10 +309,10 @@ class options {
         $cmcompleted = 0;
         $totalmods = 0;
         $issectioncompletion = 0;
-        $cache = \format_designer\helper::get_cache_object();
-        // Vaild section completed c _courseid _sectionid_.
+        // Section completion of the user, kept in the session (GitHub #76).
         $cachekey = "s_c_c_{$course->id}_s_{$section->id}_u_{$USER->id}";
-        if (!$cache->get($cachekey)) {
+        $cachedata = \format_designer\local\progresscache::get($course->id, $cachekey);
+        if (!$cachedata) {
             if (!empty($modinfo->sections[$section->section]) && $section->uservisible) {
                 foreach ($modinfo->sections[$section->section] as $modnumber) {
                     $mod = $modinfo->cms[$modnumber];
@@ -331,14 +331,12 @@ class options {
                     }
                 }
             }
-            $cache->set($cachekey, ['totalmods' => $totalmods, 'cmcompleted' => $cmcompleted]);
+            $cachedata = ['totalmods' => $totalmods, 'cmcompleted' => $cmcompleted];
+            \format_designer\local\progresscache::set($course->id, $cachekey, $cachedata);
         }
 
-        if ($cache->get($cachekey)) {
-            $cachedata = $cache->get($cachekey);
-            $totalmods = $cachedata['totalmods'];
-            $cmcompleted = $cachedata['cmcompleted'];
-        }
+        $totalmods = $cachedata['totalmods'];
+        $cmcompleted = $cachedata['cmcompleted'];
 
         if ($totalmods) {
             $sectionprogress = $cmcompleted / $totalmods * 100;

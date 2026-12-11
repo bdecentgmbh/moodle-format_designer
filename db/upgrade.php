@@ -116,5 +116,16 @@ function xmldb_format_designer_upgrade($oldversion) {
         upgrade_plugin_savepoint(true, 2024073000, 'format', 'designer');
     }
 
+    if ($oldversion < 2026113001) {
+        // The image options of the sections only hold draft ids of the edit form, the images are in the file areas.
+        [$insql, $params] = $DB->get_in_or_equal(
+            ['sectiondesignerbackgroundimage', 'sectiondesignercompletionbg'],
+            SQL_PARAMS_NAMED
+        );
+        $params['format'] = 'designer';
+        $DB->set_field_select('course_format_options', 'value', '', "format = :format AND name $insql", $params);
+        upgrade_plugin_savepoint(true, 2026113001, 'format', 'designer');
+    }
+
     return true;
 }

@@ -148,6 +148,20 @@ class editsection_form extends moodleform {
             $defaultvalues->id
         );
 
+        // The image fields show the images of the section in a draft area, which is only saved with the form (DES-1015).
+        $context = \context_course::instance($course->id);
+        foreach (format_designer::SECTION_IMAGE_FILEAREAS as $field => $filearea) {
+            if ($this->_form->elementExists($field)) {
+                $draftid = file_get_submitted_draft_itemid($field);
+                file_prepare_draft_area($draftid, $context->id, 'format_designer', $filearea, $defaultvalues->id, [
+                    'subdirs' => 0,
+                    'maxfiles' => 1,
+                    'accepted_types' => 'images',
+                ]);
+                $defaultvalues->$field = $draftid;
+            }
+        }
+
         if (\format_designer\helper::has_pro() && $course->coursedisplay == COURSE_DISPLAY_MULTIPAGE) {
             $defaultvalues = \local_designer\options::prepare_sectioncardcta_editor_files(
                 $defaultvalues,
