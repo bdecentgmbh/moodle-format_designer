@@ -42,18 +42,11 @@ trait loader_trait {
      * @return void
      */
     public function delete_vaild_section_completed_cache($courseid, $sectionid = 0) {
-        $store = $this->get_store();
         $prefix = "v_s_c_c_{$courseid}";
         if ($sectionid) {
             $prefix .= "_s_{$sectionid}";
         }
-        if ($list = $store->find_by_prefix($prefix)) {
-            $keys = array_map(function ($key) {
-                $key = current(explode('-', $key));
-                return $key;
-            }, $list);
-            $this->delete_many($keys);
-        }
+        $this->delete_prefix_cache($prefix);
     }
 
     /**
@@ -120,6 +113,11 @@ trait loader_trait {
      */
     public function delete_prefix_cache($prefix) {
         $store = $this->get_store();
+        if (!($store instanceof \cache_is_searchable) || $this->get_loader()) {
+            // A prefix search cannot find keys in a non-searchable or lower stacked store.
+            $this->purge();
+            return;
+        }
         if ($list = $store->find_by_prefix($prefix)) {
             $keys = array_map(function ($key) {
                 $key = current(explode('-', $key));
